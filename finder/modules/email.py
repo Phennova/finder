@@ -1,4 +1,4 @@
-"""Email OSINT: gravatar avatar/profile presence, breach hints, MX records,
+"""Email OSINT: gravatar avatar/profile presence, MX records,
 and domain pivot to crt.sh/subdomain enumeration."""
 from __future__ import annotations
 

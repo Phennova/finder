@@ -12,7 +12,7 @@ A privacy-conscious OSINT TUI. Takes a single query — **username, email, real 
 - **HTTP headers** (server fingerprint)
 - **Gravatar** profile + linked accounts for an email
 - **MAC vendor** (OUI lookup)
-- **Username** check across 25 social/code/media sites
+- **Username** check across 47 social/code/media sites
 - **Real-name** pivot links (search engines / people-search aggregators)
 
 ## Privacy
@@ -117,7 +117,7 @@ If you forget the flag and a search comes back empty, the log surfaces a one-lin
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
-Depth = which boxes you tick. Untick `username` to skip the 25-site sweep (slow). Untick everything but `crtsh` for a pure cert-transparency lookup.
+The **depth** field (0–3) controls how many pivot hops the cross-referencer follows. The **kinds**/**sources** checkboxes control which probes run — untick `username` to skip the 47-site sweep (slow), or untick everything but `crt.sh` for a pure certificate-transparency lookup.
 
 ## Keys
 
@@ -143,7 +143,7 @@ Depth = which boxes you tick. Untick `username` to skip the 25-site sweep (slow)
 | `whois`      | WHOIS servers (37/43 — plaintext, **not** proxied by httpx)     |
 | `gravatar`   | `gravatar.com`                                                  |
 | `mac_vendor` | `macvendors.com`                                                |
-| `username`   | 25 social/code/media sites (status-code probing only)           |
+| `username`   | 47 social/code/media sites (status-code probing only)           |
 | `name`       | no fetches — emits search-engine pivot URLs                     |
 
 > **Caveat:** `whois` uses the python-whois library which talks to port 43 directly and bypasses the HTTP proxy. If you need WHOIS over Tor, untick it or run finder inside `torsocks`.
