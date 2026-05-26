@@ -89,8 +89,16 @@ async def _thatsthem(
 
 # ---- main runner ---------------------------------------------------------
 
-def _profile_pivots(url: str) -> list[Pivot]:
-    """Recognize known profile URLs and emit explicit username pivots."""
+def _profile_pivots(url: str,
+                    name_tokens: list[str] | None = None) -> list[Pivot]:
+    """Recognize known profile URLs and emit explicit username pivots.
+
+    When `name_tokens` is provided (name-mode search), the extracted handle
+    must contain at least one name token — otherwise an unrelated profile that
+    merely ranked for the name (e.g. github.com/marketingguru for a "John
+    Smith" search) would be probed as if it were the subject. This mirrors the
+    handle-corroboration rule in social_search's name-mode scorer.
+    """
     try:
         parsed = urllib.parse.urlparse(url)
     except Exception:
@@ -120,6 +128,11 @@ def _profile_pivots(url: str) -> list[Pivot]:
         h = path.split("/", 2)[1]
         if _is_handle(h):
             pivots.append(Pivot("username", h))
+    # Name-mode corroboration: the handle must echo a name token, else this is
+    # an unrelated profile that merely ranked for the name.
+    if name_tokens:
+        pivots = [p for p in pivots
+                  if any(t in p.value.lower() for t in name_tokens)]
     return pivots
 
 
@@ -132,6 +145,7 @@ async def run(
         return []
 
     name = query.strip()
+    name_tokens = [t for t in name.lower().split() if len(t) > 1]
     quoted = f'"{name}"'
 
     # Run a small, targeted set of queries SERIALLY (not concurrently) so
@@ -175,7 +189,7 @@ async def run(
             detail={"url": url, "snippet": snippet, "title": title},
             confidence="medium",
         )
-        f.pivots.extend(_profile_pivots(url))
+        f.pivots.extend(_profile_pivots(url, name_tokens))
         findings.append(f)
 
     # People-search aggregators — best-effort, often Cloudflare-blocked.
