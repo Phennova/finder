@@ -1,15 +1,24 @@
 """Search-engine backends with automatic fallback.
 
 Empirical reliability (May 2026):
-- Bing serves real, parseable HTML to plain requests. Most reliable.
-- DDG html endpoint frequently shows an anomaly interstitial under load.
+- DuckDuckGo's html endpoint returns clean, *relevant* organic results —
+  including social profiles — for people/handle queries. Occasionally shows an
+  anomaly interstitial under heavy load (we fall back to Bing when it does).
+- Bing returns HTML reliably, BUT for many people/social queries it serves a
+  degraded, generic SERP to non-browser clients (anti-scraping): e.g. a name
+  search yields generic encyclopedia/baby-name pages while the subject's actual
+  Instagram/Facebook are absent. Those results are non-empty, so a Bing-first
+  order silently crowded out DuckDuckGo's good ones. Bing is now the fallback.
 - Mojeek 403s after a couple of requests.
 - Public SearXNG instances are mostly rate-limited or down.
 
-Fallback order:  Bing  →  DuckDuckGo  →  Mojeek
+Fallback order:  DuckDuckGo  →  Bing  →  Mojeek
 
 Each backend returns (title, url, snippet) tuples or [] on failure.
-The first non-empty result wins per query.
+The first non-empty result wins per query. Results are memoized per query for a
+short window (so the overlapping queries one investigation fires don't each
+re-hit DuckDuckGo and trip its rate limit), and DuckDuckGo gets one retry on an
+empty response before we fall back to Bing.
 """
 from __future__ import annotations
 
@@ -17,7 +26,9 @@ import asyncio
 import base64
 import html as html_lib
 import re
+import time
 import urllib.parse
+from collections import OrderedDict
 
 import httpx
 
@@ -205,22 +216,86 @@ async def mojeek(client: httpx.AsyncClient, q: str) -> list[SearchResult]:
     return out
 
 
+# ---- short-lived result cache --------------------------------------------
+# A single investigation fires several search queries that overlap: the name
+# module and social_search both query the bare `"<subject>"`, and the BFS
+# revisits queries across depth levels and multi-term runs. DuckDuckGo (our
+# preferred backend) rate-limits under that volume and starts returning empty,
+# which forces a fall-back to Bing's degraded SERPs. Memoizing non-empty
+# results by query collapses those duplicates to a single network hit, so the
+# good first response is reused instead of re-fetched (and re-throttled).
+_CACHE_TTL = 300.0   # seconds; long enough to cover one investigation, short
+                     # enough that a later search re-queries fresh.
+_CACHE_MAX = 256
+_cache: "OrderedDict[str, tuple[float, str, list[SearchResult]]]" = OrderedDict()
+
+
+def clear_cache() -> None:
+    """Drop all memoized search results. Called per investigation run (and by
+    tests, to isolate cache state)."""
+    _cache.clear()
+
+
+def _cache_get(key: str) -> tuple[str, list[SearchResult]] | None:
+    entry = _cache.get(key)
+    if entry is None:
+        return None
+    ts, backend, results = entry
+    if time.monotonic() - ts > _CACHE_TTL:
+        _cache.pop(key, None)
+        return None
+    _cache.move_to_end(key)
+    return backend, results
+
+
+def _cache_put(key: str, backend: str, results: list[SearchResult]) -> None:
+    _cache[key] = (time.monotonic(), backend, results)
+    _cache.move_to_end(key)
+    while len(_cache) > _CACHE_MAX:
+        _cache.popitem(last=False)
+
+
 # ---- meta-runner ---------------------------------------------------------
+
+# (display name, fn, extra retries on empty). DuckDuckGo gets one retry: an
+# empty DDG response is usually a transient rate-limit/anomaly, and recovering
+# it is far better than dropping to Bing's degraded results for people queries.
+_BACKENDS = (
+    ("DuckDuckGo", "ddg", 1),
+    ("Bing", "bing", 0),
+    ("Mojeek", "mojeek", 0),
+)
+_DDG_RETRY_SLEEP = 1.5
+
 
 async def search(
     client: httpx.AsyncClient, q: str, max_results: int = 12,
 ) -> tuple[str, list[SearchResult]]:
-    """Try backends in priority order. First non-empty wins.
+    """Try backends in priority order (DuckDuckGo → Bing → Mojeek); first
+    non-empty wins. Results are memoized per query for a short window so the
+    overlapping queries one investigation fires don't each re-hit (and
+    re-throttle) DuckDuckGo. DuckDuckGo gets one retry on an empty response
+    before we fall back, since empties are usually a transient throttle.
 
     `client` should be a search-flavoured client (built via
     `privacy.build_search_client`) so search engines aren't routed
     through Tor — Tor exits get anomaly-walled by Bing and DDG."""
-    for name, fn in (("Bing", bing),
-                     ("DuckDuckGo", ddg),
-                     ("Mojeek", mojeek)):
-        results = await fn(client, q)
-        if results:
-            return name, results[:max_results]
+    key = (q or "").strip().lower()
+    cached = _cache_get(key) if key else None
+    if cached is not None:
+        backend, results = cached
+        return backend, results[:max_results]
+
+    for name, fn_name, retries in _BACKENDS:
+        fn = globals()[fn_name]
+        for attempt in range(retries + 1):
+            results = await fn(client, q)
+            if results:
+                if key:
+                    _cache_put(key, name, results)
+                return name, results[:max_results]
+            if attempt < retries:
+                await asyncio.sleep(_DDG_RETRY_SLEEP)  # let a transient throttle clear
         await asyncio.sleep(0.4)
     return "", []
 

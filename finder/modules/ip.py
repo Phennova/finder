@@ -109,6 +109,10 @@ async def _passive_dns_hackertarget(
         if r.status_code != 200 or "error" in r.text.lower():
             return []
         out: list[Finding] = []
+        # Shared IPs (public resolvers, CDN edges) reverse-resolve to thousands
+        # of unrelated hosts. Cap like crt.sh so one IP can't flood the results
+        # and blow up the BFS.
+        CAP = 100
         for line in r.text.splitlines():
             line = line.strip()
             if not line or line.startswith("API count"):
@@ -120,6 +124,8 @@ async def _passive_dns_hackertarget(
                 detail={"ip": ip},
                 confidence="medium",
             ))
+            if len(out) >= CAP:
+                break
         return out
     except Exception:
         return []

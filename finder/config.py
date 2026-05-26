@@ -19,11 +19,15 @@ class Config:
     search_proxy: Optional[str] = None
     timeout: float = 15.0
     use_doh: bool = True
-    # Public DoH resolvers (rotated). Cloudflare + Google + Quad9.
+    # Public DoH resolvers (rotated). Both support the JSON API
+    # (?name=&type= with Accept: application/dns-json) and are verified
+    # reachable. Quad9 was dropped: its :5053 port is firewalled on many
+    # networks and its :443 endpoint returns HTTP 505 to this request shape,
+    # so — being chosen at random per lookup — it silently failed ~1/3 of
+    # DNS queries.
     doh_endpoints: tuple[str, ...] = (
         "https://cloudflare-dns.com/dns-query",
         "https://dns.google/resolve",
-        "https://dns.quad9.net:5053/dns-query",
     )
     # Selected modules — set by the TUI. Empty means "all".
     enabled_modules: set[str] = field(default_factory=set)
