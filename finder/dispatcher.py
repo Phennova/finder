@@ -158,7 +158,7 @@ async def dispatch(
             pivots_seen: set[tuple[str, str]] = set()
             for f in findings:
                 cap_for_finding = 0
-                for p in extract_pivots(f):
+                for p in extract_pivots(f, subject=q):
                     if cap_for_finding >= MAX_PIVOTS_PER_FINDING:
                         break
                     key = (p.kind, p.value.lower().strip())

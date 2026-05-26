@@ -9,6 +9,7 @@ dependencies = [
     "rich>=13.7",
     "dnspython>=2.6",
     "python-whois>=0.9",
+    "publicsuffix2>=2.2",
 ]
 
 [project.scripts]
@@ -20,3 +21,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["finder*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

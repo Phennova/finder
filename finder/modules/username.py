@@ -22,8 +22,12 @@ from ..config import Config
 from . import Finding, Pivot
 from . import social_search
 
-_USERNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{2,40}$")
-_IP_LIKE = re.compile(r"^[0-9.:a-fA-F]+$")
+# Unicode-aware: \w covers non-Latin letters (Cyrillic, CJK, …) so foreign
+# handles aren't silently dropped.
+_USERNAME_RE = re.compile(r"^[\w.\-]{2,40}$", re.UNICODE)
+# An IP must contain a separator. The old `^[0-9.:a-fA-F]+$` matched bare hex
+# words like "ada"/"cafe"/"deadbeef" and wrongly rejected them as usernames.
+_IP_LIKE = re.compile(r"^[0-9a-fA-F]*[.:][0-9a-fA-F.:]*$")
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 
 

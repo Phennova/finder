@@ -103,6 +103,38 @@ def _build_queries(subject: str, kind: str) -> list[str]:
     ]
 
 
+def _score_match(kind: str, subject: str, extracted: str,
+                 title: str, snippet: str) -> str:
+    """Confidence for a discovered social profile: 'high' | 'medium' | 'low'.
+    Callers drop 'low'.
+
+    username mode:
+      - extracted handle == subject  → high
+      - subject appears in title/snippet → medium
+    name mode:
+      - all name tokens in title/snippet AND a name token in the profile
+        handle/slug → medium. The title/snippet alone is SEO-controllable, so
+        requiring the handle to corroborate kills wrong-person matches for
+        common names.
+    """
+    subject_l = subject.lower().lstrip("@")
+    ext_l = extracted.lower()
+    blob = (title + " " + snippet).lower()
+    if kind == "username":
+        if ext_l == subject_l:
+            return "high"
+        if subject_l in blob:
+            return "medium"
+        return "low"
+    # name mode
+    tokens = [t for t in subject_l.split() if len(t) > 1]
+    if not tokens or not all(t in blob for t in tokens):
+        return "low"
+    if any(t in ext_l for t in tokens):
+        return "medium"
+    return "low"
+
+
 async def probe(
     client: httpx.AsyncClient,
     subject: str,
@@ -132,7 +164,6 @@ async def probe(
     if not all_results:
         return []
 
-    subject_l = subject.lower().lstrip("@")
     findings: list[Finding] = []
     per_platform: dict[str, int] = {}
     seen_urls: set[str] = set()
@@ -147,26 +178,7 @@ async def probe(
         if per_platform.get(platform, 0) >= max_per_platform:
             continue
 
-        # Confidence model:
-        # - username mode + exact handle match → high
-        # - username mode + handle appears in title/snippet → medium
-        # - name mode + full name appears in title/snippet → medium
-        # - otherwise → low (skip, too unreliable)
-        ext_l = extracted.lower()
-        blob = (title + " " + snippet).lower()
-        confidence = "low"
-        if kind == "username":
-            if ext_l == subject_l:
-                confidence = "high"
-            elif subject_l in blob:
-                confidence = "medium"
-        else:  # name mode
-            # The whole name should appear (we already quoted it in the query,
-            # so the backend already filtered — but DDG sometimes ignores quotes).
-            tokens = [t for t in subject_l.split() if len(t) > 1]
-            if tokens and all(t in blob for t in tokens):
-                confidence = "medium"
-
+        confidence = _score_match(kind, subject, extracted, title, snippet)
         if confidence == "low":
             continue
 

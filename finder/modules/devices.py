@@ -35,22 +35,13 @@ from . import Finding, Pivot
 from . import ip as ip_mod
 
 # Mail providers / GitHub-internal addresses that are noise rather than
-# signal — we don't want to pivot on every gmail.com we find.
-_BORING_HOSTS = {
-    "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.uk",
-    "outlook.com", "hotmail.com", "live.com", "msn.com",
-    "icloud.com", "me.com", "mac.com",
-    "protonmail.com", "proton.me", "pm.me",
-    "fastmail.com", "fastmail.fm",
-    "yandex.com", "yandex.ru", "ya.ru",
-    "mail.ru", "tutanota.com", "tutamail.com",
-    "aol.com", "gmx.com", "gmx.net", "gmx.de",
-    "duck.com", "users.noreply.github.com", "noreply.github.com",
-}
+# signal — we don't want to pivot on every gmail.com we find. Centralized in
+# providers so the pivot engine and this module stay in sync.
+from ..providers import FREEMAIL_DOMAINS as _BORING_HOSTS
 
-_USERNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{2,40}$")
+_USERNAME_RE = re.compile(r"^[\w.\-]{2,40}$", re.UNICODE)
 _EMAIL_RE    = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
-_IP_LIKE     = re.compile(r"^[0-9.:a-fA-F]+$")
+_IP_LIKE     = re.compile(r"^[0-9a-fA-F]*[.:][0-9a-fA-F.:]*$")
 
 
 def _is_username(q: str) -> bool:
