@@ -18,7 +18,11 @@ from ..search_backends import search
 from . import Finding, Pivot
 from . import social_search
 
-_NAME_RE = re.compile(r"^[A-Za-zÀ-ÿ' \-]{2,80}$")
+# Unicode-aware: starts with a letter, then letters/spaces/apostrophes/
+# hyphens/dots — so non-Latin names (Cyrillic, CJK, Arabic, …) are accepted.
+# Leading-letter anchor keeps IPs/domains/emails out (they start with a digit
+# or contain '@'/'.' without a space).
+_NAME_RE = re.compile(r"^[^\W\d_][\w' .\-]{1,79}$", re.UNICODE)
 _HANDLE_RE = re.compile(r"^[A-Za-z0-9_.\-]{2,40}$")
 
 
