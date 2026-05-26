@@ -1,12 +1,18 @@
 """Search-engine backends with automatic fallback.
 
 Empirical reliability (May 2026):
-- Bing serves real, parseable HTML to plain requests. Most reliable.
-- DDG html endpoint frequently shows an anomaly interstitial under load.
+- DuckDuckGo's html endpoint returns clean, *relevant* organic results —
+  including social profiles — for people/handle queries. Occasionally shows an
+  anomaly interstitial under heavy load (we fall back to Bing when it does).
+- Bing returns HTML reliably, BUT for many people/social queries it serves a
+  degraded, generic SERP to non-browser clients (anti-scraping): e.g. a name
+  search yields generic encyclopedia/baby-name pages while the subject's actual
+  Instagram/Facebook are absent. Those results are non-empty, so a Bing-first
+  order silently crowded out DuckDuckGo's good ones. Bing is now the fallback.
 - Mojeek 403s after a couple of requests.
 - Public SearXNG instances are mostly rate-limited or down.
 
-Fallback order:  Bing  →  DuckDuckGo  →  Mojeek
+Fallback order:  DuckDuckGo  →  Bing  →  Mojeek
 
 Each backend returns (title, url, snippet) tuples or [] on failure.
 The first non-empty result wins per query.
@@ -215,8 +221,8 @@ async def search(
     `client` should be a search-flavoured client (built via
     `privacy.build_search_client`) so search engines aren't routed
     through Tor — Tor exits get anomaly-walled by Bing and DDG."""
-    for name, fn in (("Bing", bing),
-                     ("DuckDuckGo", ddg),
+    for name, fn in (("DuckDuckGo", ddg),
+                     ("Bing", bing),
                      ("Mojeek", mojeek)):
         results = await fn(client, q)
         if results:
