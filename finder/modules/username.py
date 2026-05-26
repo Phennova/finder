@@ -70,7 +70,8 @@ SITES: tuple[tuple[str, str, str, str], ...] = (
     ("Codeberg",       "https://codeberg.org/{u}",                     "status",    ""),
     ("SourceHut",      "https://sr.ht/~{u}",                           "status",    ""),
     ("NPM",            "https://www.npmjs.com/~{u}",                   "status",    ""),
-    ("Replit",         "https://replit.com/@{u}",                      "status",    ""),
+    # NOTE: Replit removed — https://replit.com/@{u} returns HTTP 200 for any
+    # handle (SPA), producing false-positive hits for nonexistent users.
     ("CodePen",        "https://codepen.io/{u}",                       "status",    ""),
     # ─── identity / fediverse ─────────────────────────────────────────
     ("Keybase",        "https://keybase.io/_/api/1.0/user/lookup.json?username={u}", "json_path", "them"),
