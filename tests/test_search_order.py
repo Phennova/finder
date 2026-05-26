@@ -27,6 +27,7 @@ def _patch(monkeypatch, bing_res, ddg_res, mojeek_res, calls):
     monkeypatch.setattr(sb, "bing", bing)
     monkeypatch.setattr(sb, "ddg", ddg)
     monkeypatch.setattr(sb, "mojeek", mojeek)
+    monkeypatch.setattr(sb, "_DDG_RETRY_SLEEP", 0)  # no real waiting in tests
 
 
 def test_ddg_is_tried_first_and_wins(monkeypatch):
@@ -52,7 +53,8 @@ def test_falls_back_to_bing_when_ddg_empty(monkeypatch):
     backend, results = asyncio.run(sb.search(None, "q"))
     assert backend == "Bing"
     assert results == [("B", "http://bing", "")]
-    assert calls == ["DuckDuckGo", "Bing"]  # DDG first, then Bing
+    # DDG is tried twice (initial + one retry on empty) before falling to Bing.
+    assert calls == ["DuckDuckGo", "DuckDuckGo", "Bing"]
 
 
 def test_returns_empty_when_all_fail(monkeypatch):
